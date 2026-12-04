@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Color Splash</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #eef7ff;
+        --panel: #ffffff;
+        --ink: #232838;
+        --ink-soft: #5a6378;
+        --border: #232838;
+        --shadow: #232838;
+        --accent: #ff5964;
+        --accent2: #ffb400;
+        --accent3: #35c759;
+        --accent4: #3aa7ff;
+        --chip: #f2f6ff;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #161a26;
+          --panel: #232838;
+          --ink: #f4f6ff;
+          --ink-soft: #aab3cc;
+          --border: #0b0d14;
+          --shadow: #0b0d14;
+          --chip: #2d3450;
+          color-scheme: dark;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        -webkit-tap-highlight-color: transparent;
+      }
+      button { font-family: inherit; cursor: pointer; }
+      .app { max-width: 1180px; margin: 0 auto; padding: 14px 14px 30px; }
+
+      /* ---------- Page picker ---------- */
+      .picker-title {
+        font-size: clamp(1.35rem, 4.5vw, 1.9rem);
+        font-weight: 700;
+        margin: 4px 2px 12px;
+        letter-spacing: .2px;
+      }
+      .picker-title .splash-word { color: var(--accent); }
+      .page-bar {
+        display: flex; gap: 12px; flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .page-tile {
+        width: 92px; padding: 7px 7px 5px;
+        background: var(--panel);
+        border: 3px solid var(--border);
+        border-radius: 16px;
+        box-shadow: 0 4px 0 var(--shadow);
+        display: flex; flex-direction: column; align-items: center; gap: 4px;
+        min-height: 44px;
+        transition: transform .08s ease, box-shadow .08s ease;
+      }
+      .page-tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+      .page-tile.selected { outline: 4px solid var(--accent2); outline-offset: 1px; }
+      .page-tile canvas, .page-tile img {
+        width: 72px; height: 72px; border-radius: 10px; display: block;
+        background: #fff; object-fit: cover;
+      }
+      .page-tile .tile-name { font-size: .82rem; font-weight: 600; line-height: 1.1; }
+      .page-tile.import-tile { border-style: dashed; justify-content: center; }
+      .page-tile .plus-art {
+        width: 72px; height: 72px; border-radius: 10px; background: var(--chip);
+        display: flex; align-items: center; justify-content: center;
+      }
+
+      /* ---------- Stage layout ---------- */
+      .stage { display: flex; gap: 18px; align-items: flex-start; }
+      .canvas-col { flex: 1 1 auto; min-width: 0; }
+      .canvas-wrap {
+        position: relative; width: 100%; max-width: 640px; margin: 0 auto;
+        aspect-ratio: 1 / 1;
+        background: #fff;
+        border: 4px solid var(--border);
+        border-radius: 22px;
+        box-shadow: 0 6px 0 var(--shadow);
+        overflow: hidden;
+        touch-action: none;
+      }
+      .canvas-wrap canvas {
+        position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+      }
+      #photoCanvas { z-index: 0; }
+      #colorCanvas { z-index: 1; }
+      #lineCanvas  { z-index: 2; mix-blend-mode: multiply; pointer-events: none; }
+      .canvas-wrap.photo-mode #colorCanvas { opacity: .62; }
+      .drop-hint {
+        position: absolute; inset: 0; z-index: 5; display: none;
+        align-items: center; justify-content: center; text-align: center;
+        padding: 20px; font-size: 1.3rem; font-weight: 700; color: var(--ink);
+        background: rgba(255, 244, 200, .92); pointer-events: none;
+      }
+      .canvas-wrap.dragging .drop-hint { display: flex; }
+
+      /* ---------- Mode bar (imported pages) ---------- */
+      .mode-bar {
+        max-width: 640px; margin: 14px auto 0;
+        display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center;
+      }
+      .mode-bar[hidden] { display: none; }
+      .segmented {
+        display: flex; background: var(--panel);
+        border: 3px solid var(--border); border-radius: 999px; overflow: hidden;
+        box-shadow: 0 4px 0 var(--shadow);
+      }
+      .seg {
+        border: 0; background: transparent; color: var(--ink);
+        font-size: 1rem; font-weight: 600; padding: 10px 18px; min-height: 48px;
+      }
+      .seg.active { background: var(--accent2); }
+      .thresh {
+        display: flex; align-items: center; gap: 10px;
+        font-weight: 600; font-size: .95rem; color: var(--ink-soft);
+        background: var(--panel); border: 3px solid var(--border); border-radius: 999px;
+        padding: 6px 16px; min-height: 48px;
+      }
+      .thresh input[type="range"] { width: 130px; accent-color: var(--accent); height: 32px; }
+
+      /* ---------- Control panel ---------- */
+      .panel {
+        flex: 0 0 308px; width: 308px;
+        background: var(--panel);
+        border: 3px solid var(--border); border-radius: 22px;
+        box-shadow: 0 6px 0 var(--shadow);
+        padding: 16px;
+        display: flex; flex-direction: column; gap: 16px;
+      }
+      .panel h2 {
+        font-size: 1rem; font-weight: 700; margin: 0 0 8px; color: var(--ink-soft);
+        text-transform: uppercase; letter-spacing: .08em;
+      }
+      .tool-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+      .tool-btn {
+        border: 3px solid var(--border); border-radius: 15px;
+        background: var(--chip); color: var(--ink);
+        min-height: 64px; padding: 7px 2px 5px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        font-size: .78rem; font-weight: 600;
+        box-shadow: 0 3px 0 var(--shadow);
+        transition: transform .08s ease, box-shadow .08s ease;
+      }
+      .tool-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+      .tool-btn svg { width: 27px; height: 27px; }
+      .tool-btn.selected { background: var(--accent2); }
+
+      .size-row { display: flex; gap: 9px; }
+      .size-btn {
+        flex: 1; min-height: 52px;
+        border: 3px solid var(--border); border-radius: 15px; background: var(--chip);
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 3px 0 var(--shadow);
+      }
+      .size-btn.selected { background: var(--accent4); }
+      .size-btn .dot { background: var(--ink); border-radius: 50%; display: block; }
+      .size-btn.selected .dot { background: #fff; }
+
+      .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+      .swatch {
+        width: 100%; aspect-ratio: 1 / 1; min-height: 40px; min-width: 0;
+        border: 3px solid rgba(35, 40, 56, .28); border-radius: 50%;
+        padding: 0; position: relative;
+      }
+      .swatch.selected { border-color: var(--border); transform: scale(1.14); box-shadow: 0 3px 0 var(--shadow); z-index: 1; }
+      .custom-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+      .custom-color {
+        width: 52px; height: 52px; border-radius: 50%; flex: 0 0 auto;
+        border: 3px solid var(--border); padding: 0; overflow: hidden;
+        background: conic-gradient(#ff5964, #ffb400, #f9e04b, #35c759, #3aa7ff, #a55eea, #ff5964);
+        display: flex; align-items: center; justify-content: center; cursor: pointer;
+        box-shadow: 0 3px 0 var(--shadow);
+      }
+      .custom-color input[type="color"] {
+        width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50%;
+        padding: 0; background: none; cursor: pointer;
+      }
+      .custom-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+      .custom-color input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+      .custom-label { font-weight: 600; font-size: .95rem; }
+      .current-dot {
+        margin-left: auto; width: 40px; height: 40px; border-radius: 12px;
+        border: 3px solid var(--border); background: #ff5964;
+      }
+
+      .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+      .action-btn {
+        border: 3px solid var(--border); border-radius: 15px;
+        min-height: 52px; padding: 8px 6px;
+        font-size: .98rem; font-weight: 700; color: var(--ink);
+        background: var(--chip); box-shadow: 0 3px 0 var(--shadow);
+        display: flex; align-items: center; justify-content: center; gap: 7px;
+        transition: transform .08s ease, box-shadow .08s ease;
+      }
+      .action-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+      .action-btn:disabled { opacity: .38; box-shadow: none; cursor: default; }
+      .action-btn svg { width: 20px; height: 20px; flex: 0 0 auto; }
+      .action-btn.download { background: var(--accent3); color: #fff; grid-column: 1 / -1; }
+      .action-btn.danger-armed { background: var(--accent); color: #fff; }
+      .tip { margin: 0; font-size: .88rem; line-height: 1.45; color: var(--ink-soft); font-weight: 500; }
+
+      @media (max-width: 820px) {
+        .stage { flex-direction: column; }
+        .canvas-col { width: 100%; }
+        .panel { flex: none; width: 100%; }
+        .canvas-wrap { max-width: 100%; }
+        .page-tile { width: 80px; }
+        .page-tile canvas, .page-tile img, .page-tile .plus-art { width: 62px; height: 62px; }
+        .swatch { min-height: 36px; min-width: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <h1 class="picker-title">Pick a page, grab a color, and <span class="splash-word">splash!</span></h1>
+
+      <div class="page-bar" id="pageBar" role="group" aria-label="Coloring pages"></div>
+
+      <div class="stage">
+        <div class="canvas-col">
+          <div class="canvas-wrap" id="canvasWrap" role="img" aria-label="Coloring canvas">
+            <canvas id="photoCanvas" width="1000" height="1000"></canvas>
+            <canvas id="colorCanvas" width="1000" height="1000"></canvas>
+            <canvas id="lineCanvas" width="1000" height="1000"></canvas>
+            <div class="drop-hint">Let go to turn your picture into a coloring page!</div>
+          </div>
+          <div class="mode-bar" id="modeBar" hidden>
+            <div class="segmented" role="group" aria-label="Imported picture mode">
+              <button class="seg active" id="modeLine" type="button">Coloring page</button>
+              <button class="seg" id="modePhoto" type="button">Paint the photo</button>
+            </div>
+            <label class="thresh" id="threshWrap">Line detail
+              <input type="range" id="thresh" min="30" max="220" step="5" value="90" aria-label="Line detail" />
+            </label>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <section>
+            <h2>Tools</h2>
+            <div class="tool-row" id="toolRow">
+              <button class="tool-btn selected" type="button" data-tool="brush" aria-label="Brush">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 3.5a2.1 2.1 0 0 1 3 3L9 19l-4 1 1-4L18.5 3.5z"/><path d="M15 6l3 3"/></svg>
+                Brush
+              </button>
+              <button class="tool-btn" type="button" data-tool="rainbow" aria-label="Rainbow brush">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M3 17a9 9 0 0 1 18 0" stroke="#ff5964"/><path d="M6.5 17a5.5 5.5 0 0 1 11 0" stroke="#ffb400"/><path d="M10 17a2 2 0 0 1 4 0" stroke="#3aa7ff"/></svg>
+                Rainbow
+              </button>
+              <button class="tool-btn" type="button" data-tool="fill" aria-label="Fill bucket">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l7-7 7 7-2.5 2.5a2 2 0 0 1-2.8 0L12 11.8l-1.7 1.7a2 2 0 0 1-2.8 0L5 11z"/><path d="M3 21h18"/></svg>
+                Fill
+              </button>
+              <button class="tool-btn" type="button" data-tool="eraser" aria-label="Eraser">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21l-3.3-3.3a2 2 0 0 1 0-2.8L13 5.6a2 2 0 0 1 2.8 0l4.6 4.6a2 2 0 0 1 0 2.8L13 20.4"/><path d="M7 21h13"/></svg>
+                Eraser
+              </button>
+            </div>
+          </section>
+
+          <section>
+            <h2>Brush size</h2>
+            <div class="size-row" id="sizeRow">
+              <button class="size-btn" type="button" data-size="10" aria-label="Small brush"><span class="dot" style="width:8px;height:8px"></span></button>
+              <button class="size-btn selected" type="button" data-size="22" aria-label="Medium brush"><span class="dot" style="width:14px;height:14px"></span></button>
+              <button class="size-btn" type="button" data-size="40" aria-label="Big brush"><span class="dot" style="width:21px;height:21px"></span></button>
+              <button class="size-btn" type="button" data-size="64" aria-label="Huge brush"><span class="dot" style="width:28px;height:28px"></span></button>
+            </div>
+          </section>
+
+          <section>
+            <h2>Colors</h2>
+            <div class="palette" id="palette"></div>
+            <div class="custom-row">
+              <label class="custom-color" aria-label="Pick any color">
+                <input type="color" id="customColor" value="#7c4dff" />
+              </label>
+              <span class="custom-label">Any color<br />you want!</span>
+              <span class="current-dot" id="currentDot" aria-hidden="true"></span>
+            </div>
+          </section>
+
+          <section>
+            <h2>Your picture</h2>
+            <div class="actions">
+              <button class="action-btn" type="button" id="undoBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14h-3"/></svg>
+                Undo
+              </button>
+              <button class="action-btn" type="button" id="redoBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0 0 14h3"/></svg>
+                Redo
+              </button>
+              <button class="action-btn" type="button" id="clearBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>
+                <span id="clearLabel">Clear page</span>
+              </button>
+              <button class="action-btn" type="button" id="importBtn2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
+                Add a photo
+              </button>
+              <button class="action-btn download" type="button" id="downloadBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M6 11l6 6 6-6"/><path d="M4 21h16"/></svg>
+                Download my picture
+              </button>
+            </div>
+          </section>
+
+          <p class="tip">Tip: you can also drag a photo onto the page, or paste one (Ctrl+V), to turn it into a coloring page. Your coloring saves itself as you go, so it will still be here when you come back.</p>
+        </aside>
+      </div>
+    </div>
+
+    <input type="file" id="fileInput" accept="image/*" hidden />
+
+    <script>
+      "use strict";
+      var SIZE = 1000;
+      var SAVE_KEY = "colorSplashSaveV1";
+
+      var wrap = document.getElementById("canvasWrap");
+      var photoC = document.getElementById("photoCanvas");
+      var colorC = document.getElementById("colorCanvas");
+      var lineC = document.getElementById("lineCanvas");
+      var photoCtx = photoC.getContext("2d");
+      var colorCtx = colorC.getContext("2d");
+      var lineCtx = lineC.getContext("2d", { willReadFrequently: true });
+
+      var state = {
+        tool: "brush",
+        color: "#ff5964",
+        size: 22,
+        hue: 0,
+        pageId: "cat",
+        mode: "line",           // "line" | "photo" (imported pages only)
+        threshold: 90,
+        colors: {},             // pageId -> dataURL of its color layer
+        imported: null          // { photo: dataURL, line: dataURL }
+      };
+      var importSrc = null;     // offscreen canvas with the fitted photo
+      var barrierCache = null;  // Uint8Array mask of line pixels
+
+      /* ================= Line-art drawing helpers ================= */
+      function ink(ctx) {
+        ctx.strokeStyle = "#191919";
+        ctx.lineWidth = 11;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.fillStyle = "#ffffff";
+      }
+      function circ(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.stroke(); }
+      function ell(ctx, x, y, rx, ry, rot) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, 6.3); ctx.stroke(); }
+      function line(ctx, x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+      function path(ctx, pts, close) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        if (close) ctx.closePath();
+        ctx.stroke();
+      }
+      function star(ctx, cx, cy, rO, rI, n, rot) {
+        ctx.beginPath();
+        for (var i = 0; i < n * 2; i++) {
+          var r = i % 2 === 0 ? rO : rI;
+          var a = (rot || 0) + (Math.PI * i) / n;
+          var x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.stroke();
+      }
+
+      /* ================= The six coloring pages ================= */
+      function drawCat(ctx) {
+        ink(ctx);
+        // tail
+        ctx.beginPath();
+        ctx.moveTo(660, 700);
+        ctx.quadraticCurveTo(905, 690, 895, 505);
+        ctx.quadraticCurveTo(890, 415, 800, 435);
+        ctx.quadraticCurveTo(735, 450, 738, 555);
+        ctx.quadraticCurveTo(740, 640, 640, 645);
+        ctx.closePath(); ctx.stroke();
+        // body + belly
+        ell(ctx, 470, 680, 235, 205);
+        ell(ctx, 470, 720, 120, 112);
+        // feet
+        ell(ctx, 355, 862, 82, 40);
+        ell(ctx, 590, 862, 82, 40);
+        // ears
+        path(ctx, [[322, 218], [268, 52], [452, 138]], true);
+        path(ctx, [[618, 138], [736, 52], [692, 226]], true);
+        path(ctx, [[338, 182], [312, 100], [408, 146]], true);
+        path(ctx, [[626, 148], [692, 104], [676, 190]], true);
+        // head
+        circ(ctx, 472, 330, 192);
+        // head stripes
+        ctx.beginPath(); ctx.moveTo(420, 148); ctx.quadraticCurveTo(430, 195, 415, 235); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(478, 140); ctx.quadraticCurveTo(482, 190, 478, 232); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(535, 150); ctx.quadraticCurveTo(532, 198, 545, 236); ctx.stroke();
+        // eyes, nose, mouth
+        circ(ctx, 398, 322, 27);
+        circ(ctx, 548, 322, 27);
+        ctx.beginPath();
+        ctx.moveTo(448, 388); ctx.lineTo(498, 388); ctx.lineTo(473, 416); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(473, 416); ctx.quadraticCurveTo(473, 448, 438, 446); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(473, 416); ctx.quadraticCurveTo(473, 448, 508, 446); ctx.stroke();
+        // whiskers
+        line(ctx, 300, 380, 160, 350); line(ctx, 305, 425, 168, 432);
+        line(ctx, 645, 380, 788, 350); line(ctx, 640, 425, 782, 432);
+        // body stripes
+        ctx.beginPath(); ctx.moveTo(262, 590); ctx.quadraticCurveTo(315, 610, 322, 655); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(678, 590); ctx.quadraticCurveTo(628, 612, 622, 658); ctx.stroke();
+        // ball of yarn
+        circ(ctx, 838, 838, 78);
+        ctx.beginPath(); ctx.arc(838, 838, 48, 0.4, 2.4); ctx.stroke();
+        ctx.beginPath(); ctx.arc(838, 838, 48, 2.8, 4.9); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(772, 792); ctx.quadraticCurveTo(680, 760, 640, 800); ctx.stroke();
+      }
+
+      function drawRocket(ctx) {
+        ink(ctx);
+        // moon (two overlapping circles make a crescent)
+        circ(ctx, 148, 168, 64);
+        circ(ctx, 190, 146, 52);
+        // stars
+        star(ctx, 852, 150, 46, 19, 4, 0.4);
+        star(ctx, 140, 830, 40, 16, 4, 0.2);
+        star(ctx, 868, 470, 34, 14, 4, 0.7);
+        circ(ctx, 830, 700, 16);
+        circ(ctx, 128, 480, 13);
+        // fins
+        ctx.beginPath();
+        ctx.moveTo(356, 470); ctx.quadraticCurveTo(215, 590, 205, 762); ctx.lineTo(356, 700); ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(644, 470); ctx.quadraticCurveTo(785, 590, 795, 762); ctx.lineTo(644, 700); ctx.closePath(); ctx.stroke();
+        line(ctx, 300, 560, 352, 585); line(ctx, 700, 560, 648, 585);
+        // body
+        ctx.beginPath();
+        ctx.moveTo(500, 82);
+        ctx.quadraticCurveTo(652, 262, 652, 520);
+        ctx.lineTo(652, 702); ctx.lineTo(348, 702); ctx.lineTo(348, 520);
+        ctx.quadraticCurveTo(348, 262, 500, 82);
+        ctx.closePath(); ctx.stroke();
+        // bands
+        line(ctx, 352, 452, 648, 452);
+        line(ctx, 350, 610, 650, 610);
+        // window
+        circ(ctx, 500, 322, 88);
+        circ(ctx, 500, 322, 58);
+        // rivets
+        circ(ctx, 415, 555, 10); circ(ctx, 500, 555, 10); circ(ctx, 585, 555, 10);
+        // flame
+        ctx.beginPath();
+        ctx.moveTo(412, 742);
+        ctx.quadraticCurveTo(428, 902, 500, 968);
+        ctx.quadraticCurveTo(572, 902, 588, 742);
+        ctx.quadraticCurveTo(500, 812, 412, 742);
+        ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(452, 752);
+        ctx.quadraticCurveTo(462, 848, 500, 884);
+        ctx.quadraticCurveTo(538, 848, 548, 752);
+        ctx.quadraticCurveTo(500, 792, 452, 752);
+        ctx.closePath(); ctx.stroke();
+      }
+
+      function drawFlower(ctx) {
+        ink(ctx);
+        // sun
+        circ(ctx, 138, 140, 58);
+        for (var i = 0; i < 8; i++) {
+          var a = (Math.PI * i) / 4;
+          line(ctx, 138 + 76 * Math.cos(a), 140 + 76 * Math.sin(a), 138 + 104 * Math.cos(a), 140 + 104 * Math.sin(a));
+        }
+        // butterfly
+        ell(ctx, 792, 196, 52, 34, -0.6);
+        ell(ctx, 878, 196, 52, 34, 0.6);
+        ell(ctx, 800, 262, 38, 26, -0.5);
+        ell(ctx, 870, 262, 38, 26, 0.5);
+        line(ctx, 835, 180, 835, 268);
+        // stem
+        ctx.beginPath();
+        ctx.moveTo(484, 520); ctx.quadraticCurveTo(468, 730, 464, 936);
+        ctx.lineTo(536, 936); ctx.quadraticCurveTo(532, 730, 516, 520);
+        ctx.closePath(); ctx.stroke();
+        // leaves
+        ctx.beginPath();
+        ctx.moveTo(492, 712); ctx.quadraticCurveTo(330, 640, 252, 752);
+        ctx.quadraticCurveTo(338, 852, 496, 796); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(480, 770); ctx.quadraticCurveTo(390, 740, 300, 762); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(510, 776); ctx.quadraticCurveTo(672, 706, 752, 812);
+        ctx.quadraticCurveTo(668, 908, 506, 856); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(522, 830); ctx.quadraticCurveTo(612, 800, 700, 820); ctx.stroke();
+        // petals (8 around the center)
+        for (var p = 0; p < 8; p++) {
+          ctx.save();
+          ctx.translate(500, 322);
+          ctx.rotate((Math.PI * p) / 4);
+          ell(ctx, 0, -152, 72, 128);
+          ctx.restore();
+        }
+        // center
+        circ(ctx, 500, 322, 88);
+        circ(ctx, 500, 322, 46);
+        circ(ctx, 478, 304, 7); circ(ctx, 522, 300, 7); circ(ctx, 500, 344, 7); circ(ctx, 530, 336, 7); circ(ctx, 470, 338, 7);
+        // ground + grass
+        line(ctx, 40, 936, 960, 936);
+        path(ctx, [[90, 936], [118, 862], [148, 936]], false);
+        path(ctx, [[640, 936], [668, 862], [698, 936]], false);
+        path(ctx, [[838, 936], [866, 862], [896, 936]], false);
+        // little flowers
+        circ(ctx, 168, 872, 20); circ(ctx, 148, 852, 12); circ(ctx, 188, 852, 12); circ(ctx, 168, 838, 12);
+        circ(ctx, 742, 884, 18); circ(ctx, 724, 866, 11); circ(ctx, 760, 866, 11);
+      }
+
+      function drawDino(ctx) {
+        ink(ctx);
+        // tail
+        ctx.beginPath();
+        ctx.moveTo(318, 540); ctx.quadraticCurveTo(130, 520, 82, 676);
+        ctx.quadraticCurveTo(196, 728, 330, 692); ctx.closePath(); ctx.stroke();
+        // legs + feet
+        ell(ctx, 428, 786, 56, 74);
+        ell(ctx, 648, 786, 56, 74);
+        line(ctx, 380, 838, 476, 838); line(ctx, 600, 838, 696, 838);
+        // body
+        ctx.beginPath();
+        ctx.moveTo(298, 640);
+        ctx.quadraticCurveTo(282, 416, 486, 396);
+        ctx.quadraticCurveTo(724, 376, 762, 552);
+        ctx.quadraticCurveTo(784, 692, 646, 736);
+        ctx.lineTo(392, 736);
+        ctx.quadraticCurveTo(300, 716, 298, 640);
+        ctx.closePath(); ctx.stroke();
+        // belly line
+        ctx.beginPath(); ctx.moveTo(352, 592); ctx.quadraticCurveTo(540, 700, 724, 580); ctx.stroke();
+        // head
+        ell(ctx, 742, 312, 128, 104, -0.15);
+        // spikes along the back
+        path(ctx, [[372, 420], [414, 322], [468, 402]], true);
+        path(ctx, [[486, 392], [540, 292], [592, 382]], true);
+        path(ctx, [[606, 386], [662, 296], [706, 396]], true);
+        // spots
+        circ(ctx, 452, 522, 34);
+        circ(ctx, 566, 478, 24);
+        circ(ctx, 640, 556, 28);
+        // eye, nostril, smile
+        circ(ctx, 776, 292, 17);
+        circ(ctx, 826, 330, 8);
+        ctx.beginPath(); ctx.arc(772, 348, 42, 0.25, 1.65); ctx.stroke();
+        // arms
+        ctx.beginPath(); ctx.moveTo(706, 560); ctx.quadraticCurveTo(782, 596, 762, 664); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(762, 664); ctx.lineTo(724, 640); ctx.stroke();
+        // ground tufts
+        line(ctx, 60, 884, 940, 884);
+        path(ctx, [[150, 884], [172, 824], [196, 884]], false);
+        path(ctx, [[806, 884], [828, 824], [852, 884]], false);
+        // egg
+        ell(ctx, 148, 800, 46, 58);
+        path(ctx, [[112, 776], [132, 758], [152, 776], [172, 758], [186, 776]], false);
+      }
+
+      function drawMandala(ctx) {
+        ink(ctx);
+        var cx = 500, cy = 500, i, a;
+        circ(ctx, cx, cy, 478);
+        circ(ctx, cx, cy, 448);
+        // outer petal ring (16)
+        for (i = 0; i < 16; i++) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate((Math.PI * i) / 8);
+          ell(ctx, 0, -386, 34, 58);
+          ctx.restore();
+        }
+        circ(ctx, cx, cy, 322);
+        // dot ring
+        for (i = 0; i < 16; i++) {
+          a = (Math.PI * i) / 8 + Math.PI / 16;
+          circ(ctx, cx + 282 * Math.cos(a), cy + 282 * Math.sin(a), 17);
+        }
+        circ(ctx, cx, cy, 244);
+        // middle petal ring (12)
+        for (i = 0; i < 12; i++) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate((Math.PI * i) / 6);
+          ell(ctx, 0, -186, 44, 56);
+          ctx.restore();
+        }
+        circ(ctx, cx, cy, 128);
+        // inner petal ring (8)
+        for (i = 0; i < 8; i++) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate((Math.PI * i) / 4);
+          ell(ctx, 0, -92, 30, 34);
+          ctx.restore();
+        }
+        circ(ctx, cx, cy, 56);
+        circ(ctx, cx, cy, 22);
+      }
+
+      function drawFish(ctx) {
+        ink(ctx);
+        // tail
+        ctx.beginPath();
+        ctx.moveTo(792, 500);
+        ctx.quadraticCurveTo(892, 420, 946, 330);
+        ctx.quadraticCurveTo(958, 500, 946, 668);
+        ctx.quadraticCurveTo(892, 578, 792, 500);
+        ctx.closePath(); ctx.stroke();
+        // body
+        ctx.beginPath();
+        ctx.moveTo(168, 500);
+        ctx.quadraticCurveTo(400, 262, 668, 292);
+        ctx.quadraticCurveTo(822, 366, 836, 500);
+        ctx.quadraticCurveTo(822, 634, 668, 708);
+        ctx.quadraticCurveTo(400, 738, 168, 500);
+        ctx.closePath(); ctx.stroke();
+        // top + bottom fins
+        ctx.beginPath();
+        ctx.moveTo(430, 300); ctx.quadraticCurveTo(520, 196, 640, 268);
+        ctx.quadraticCurveTo(560, 306, 500, 306); ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(470, 706); ctx.quadraticCurveTo(540, 792, 636, 724);
+        ctx.quadraticCurveTo(560, 692, 512, 690); ctx.closePath(); ctx.stroke();
+        // side fin
+        ctx.beginPath();
+        ctx.moveTo(452, 540); ctx.quadraticCurveTo(560, 520, 576, 606);
+        ctx.quadraticCurveTo(520, 662, 452, 620); ctx.closePath(); ctx.stroke();
+        // gill + stripes
+        ctx.beginPath(); ctx.moveTo(352, 348); ctx.quadraticCurveTo(300, 500, 352, 652); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(600, 302); ctx.quadraticCurveTo(548, 500, 600, 698); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(688, 338); ctx.quadraticCurveTo(646, 500, 688, 662); ctx.stroke();
+        // eye + mouth
+        circ(ctx, 262, 442, 27);
+        ctx.beginPath(); ctx.arc(196, 528, 30, -0.7, 1.1); ctx.stroke();
+        // scales hint
+        ctx.beginPath(); ctx.arc(452, 430, 26, 0, 6.3); ctx.stroke();
+        ctx.beginPath(); ctx.arc(500, 520, 26, 0, 6.3); ctx.stroke();
+        // bubbles
+        circ(ctx, 148, 300, 26); circ(ctx, 108, 208, 18); circ(ctx, 176, 128, 13);
+        circ(ctx, 880, 190, 15); circ(ctx, 916, 116, 10);
+        // seaweed
+        ctx.beginPath();
+        ctx.moveTo(120, 936); ctx.quadraticCurveTo(84, 820, 122, 724);
+        ctx.quadraticCurveTo(158, 820, 190, 936); ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(806, 936); ctx.quadraticCurveTo(776, 846, 810, 772);
+        ctx.quadraticCurveTo(842, 850, 868, 936); ctx.closePath(); ctx.stroke();
+        // starfish + sand
+        star(ctx, 330, 864, 44, 20, 5, -0.3);
+        line(ctx, 52, 936, 948, 936);
+        circ(ctx, 560, 884, 9); circ(ctx, 640, 900, 7); circ(ctx, 240, 896, 8);
+      }
+
+      var PAGES = [
+        { id: "cat",    name: "Cat",    draw: drawCat },
+        { id: "rocket", name: "Rocket", draw: drawRocket },
+        { id: "flower", name: "Flower", draw: drawFlower },
+        { id: "dino",   name: "Dino",   draw: drawDino },
+        { id: "mandala", name: "Mandala", draw: drawMandala },
+        { id: "fish",   name: "Fish",   draw: drawFish }
+      ];
+      function pageById(id) {
+        for (var i = 0; i < PAGES.length; i++) if (PAGES[i].id === id) return PAGES[i];
+        return null;
+      }
+
+      /* ================= Page bar ================= */
+      var pageBar = document.getElementById("pageBar");
+      var tileEls = {};
+      function buildPageBar() {
+        PAGES.forEach(function (pg) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "page-tile";
+          btn.setAttribute("aria-label", "Color the " + pg.name);
+          var thumb = document.createElement("canvas");
+          thumb.width = 200; thumb.height = 200;
+          var tctx = thumb.getContext("2d");
+          tctx.fillStyle = "#ffffff"; tctx.fillRect(0, 0, 200, 200);
+          tctx.save(); tctx.scale(0.2, 0.2); pg.draw(tctx); tctx.restore();
+          var label = document.createElement("span");
+          label.className = "tile-name"; label.textContent = pg.name;
+          btn.appendChild(thumb); btn.appendChild(label);
+          btn.addEventListener("click", function () { selectPage(pg.id); });
+          pageBar.appendChild(btn);
+          tileEls[pg.id] = btn;
+        });
+        // Import tile
+        var imp = document.createElement("button");
+        imp.type = "button";
+        imp.className = "page-tile import-tile";
+        imp.id = "importTile";
+        imp.setAttribute("aria-label", "Use your own photo");
+        imp.innerHTML =
+          '<span class="plus-art"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#ff5964" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></span>' +
+          '<span class="tile-name">Your photo</span>';
+        imp.addEventListener("click", function () {
+          if (state.imported) selectPage("import");
+          else document.getElementById("fileInput").click();
+        });
+        pageBar.appendChild(imp);
+        tileEls["import"] = imp;
+      }
+      function markSelectedTile() {
+        Object.keys(tileEls).forEach(function (k) {
+          tileEls[k].classList.toggle("selected", k === state.pageId);
+        });
+      }
+
+      /* ================= Layers ================= */
+      function paintLineLayerWhite() {
+        lineCtx.save();
+        lineCtx.globalCompositeOperation = "source-over";
+        lineCtx.fillStyle = "#ffffff";
+        lineCtx.fillRect(0, 0, SIZE, SIZE);
+        lineCtx.restore();
+      }
+      function loadBuiltin(pg) {
+        photoCtx.clearRect(0, 0, SIZE, SIZE);
+        paintLineLayerWhite();
+        pg.draw(lineCtx);
+        barrierCache = null;
+        document.getElementById("modeBar").hidden = true;
+        wrap.classList.remove("photo-mode");
+      }
+      function loadImported() {
+        if (!state.imported) return;
+        var lineImg = new Image();
+        lineImg.onload = function () {
+          lineCtx.save();
+          lineCtx.globalCompositeOperation = "source-over";
+          lineCtx.clearRect(0, 0, SIZE, SIZE);
+          lineCtx.drawImage(lineImg, 0, 0, SIZE, SIZE);
+          lineCtx.restore();
+          barrierCache = null;
+        };
+        lineImg.src = state.imported.line;
+        var photoImg = new Image();
+        photoImg.onload = function () {
+          photoCtx.clearRect(0, 0, SIZE, SIZE);
+          photoCtx.drawImage(photoImg, 0, 0, SIZE, SIZE);
+          importSrc = document.createElement("canvas");
+          importSrc.width = SIZE; importSrc.height = SIZE;
+          importSrc.getContext("2d").drawImage(photoImg, 0, 0, SIZE, SIZE);
+        };
+        photoImg.src = state.imported.photo;
+        document.getElementById("modeBar").hidden = false;
+        applyMode();
+      }
+      function applyMode() {
+        var photo = state.pageId === "import" && state.mode === "photo";
+        wrap.classList.toggle("photo-mode", photo);
+        lineC.style.display = photo ? "none" : "block";
+        photoC.style.display = state.pageId === "import" ? "block" : "none";
+        document.getElementById("modeLine").classList.toggle("active", state.mode === "line");
+        document.getElementById("modePhoto").classList.toggle("active", state.mode === "photo");
+        document.getElementById("threshWrap").style.display = state.mode === "line" ? "flex" : "none";
+      }
+
+      /* ================= Color layer + undoStack ================= */
+      var undoStack = [], undoIdx = -1;
+      var undoBtn = document.getElementById("undoBtn");
+      var redoBtn = document.getElementById("redoBtn");
+      function snapshot() { return colorC.toDataURL("image/png"); }
+      function pushHistory() {
+        undoStack = undoStack.slice(0, undoIdx + 1);
+        undoStack.push(snapshot());
+        if (undoStack.length > 30) undoStack.shift();
+        undoIdx = undoStack.length - 1;
+        updateHistoryButtons();
+        saveProgress();
+      }
+      function restoreColor(dataURL, done) {
+        if (!dataURL) { colorCtx.clearRect(0, 0, SIZE, SIZE); if (done) done(); return; }
+        var img = new Image();
+        img.onload = function () {
+          colorCtx.save();
+          colorCtx.globalCompositeOperation = "source-over";
+          colorCtx.clearRect(0, 0, SIZE, SIZE);
+          colorCtx.drawImage(img, 0, 0, SIZE, SIZE);
+          colorCtx.restore();
+          if (done) done();
+        };
+        img.onerror = function () { if (done) done(); };
+        img.src = dataURL;
+      }
+      function updateHistoryButtons() {
+        undoBtn.disabled = undoIdx <= 0;
+        redoBtn.disabled = undoIdx >= undoStack.length - 1;
+      }
+      undoBtn.addEventListener("click", function () {
+        if (undoIdx <= 0) return;
+        undoIdx--;
+        restoreColor(undoStack[undoIdx]);
+        updateHistoryButtons(); saveProgress();
+      });
+      redoBtn.addEventListener("click", function () {
+        if (undoIdx >= undoStack.length - 1) return;
+        undoIdx++;
+        restoreColor(undoStack[undoIdx]);
+        updateHistoryButtons(); saveProgress();
+      });
+      function resetHistory() {
+        undoStack = [snapshot()];
+        undoIdx = 0;
+        updateHistoryButtons();
+      }
+
+      /* ================= Page switching ================= */
+      function stashCurrentColor() {
+        state.colors[state.pageId] = snapshot();
+      }
+      function selectPage(id) {
+        if (id === state.pageId) return;
+        stashCurrentColor();
+        state.pageId = id;
+        if (id === "import") loadImported(); else loadBuiltin(pageById(id));
+        restoreColor(state.colors[id] || null, resetHistory);
+        markSelectedTile();
+        applyMode();
+        saveProgress();
+      }
+
+      /* ================= Flood fill ================= */
+      function getBarrier() {
+        if (barrierCache) return barrierCache;
+        var data = lineCtx.getImageData(0, 0, SIZE, SIZE).data;
+        var mask = new Uint8Array(SIZE * SIZE);
+        for (var i = 0, p = 0; i < data.length; i += 4, p++) {
+          mask[p] = (data[i] < 150 && data[i + 1] < 150 && data[i + 2] < 150) ? 1 : 0;
+        }
+        barrierCache = mask;
+        return mask;
+      }
+      function hexToRgb(hex) {
+        var n = parseInt(hex.slice(1), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      function floodFill(sx, sy) {
+        var barrier = getBarrier();
+        // If the tap landed on a line, look nearby for open space.
+        if (barrier[sy * SIZE + sx]) {
+          var found = null;
+          outer:
+          for (var r = 2; r <= 18; r += 2) {
+            for (var dx = -r; dx <= r; dx += 2) {
+              for (var dy = -r; dy <= r; dy += 2) {
+                var nx = sx + dx, ny = sy + dy;
+                if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+                if (!barrier[ny * SIZE + nx]) { found = [nx, ny]; break outer; }
+              }
+            }
+          }
+          if (!found) return;
+          sx = found[0]; sy = found[1];
+        }
+        var visited = new Uint8Array(SIZE * SIZE);
+        var stack = [sy * SIZE + sx];
+        visited[sy * SIZE + sx] = 1;
+        var region = [];
+        while (stack.length) {
+          var cur = stack.pop();
+          region.push(cur);
+          var cx = cur % SIZE, cy = (cur / SIZE) | 0;
+          if (cx > 0)        { var l = cur - 1;    if (!visited[l] && !barrier[l]) { visited[l] = 1; stack.push(l); } }
+          if (cx < SIZE - 1) { var rr = cur + 1;   if (!visited[rr] && !barrier[rr]) { visited[rr] = 1; stack.push(rr); } }
+          if (cy > 0)        { var u = cur - SIZE; if (!visited[u] && !barrier[u]) { visited[u] = 1; stack.push(u); } }
+          if (cy < SIZE - 1) { var d = cur + SIZE; if (!visited[d] && !barrier[d]) { visited[d] = 1; stack.push(d); } }
+        }
+        var rgb = hexToRgb(state.color);
+        var img = colorCtx.getImageData(0, 0, SIZE, SIZE);
+        var px = img.data;
+        for (var k = 0; k < region.length; k++) {
+          var o = region[k] * 4;
+          px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255;
+        }
+        colorCtx.putImageData(img, 0, 0);
+        pushHistory();
+      }
+
+      /* ================= Drawing (brush / rainbow / eraser) ================= */
+      var drawing = false, lastX = 0, lastY = 0;
+      function canvasPos(e) {
+        var rect = colorC.getBoundingClientRect();
+        var x = ((e.clientX - rect.left) / rect.width) * SIZE;
+        var y = ((e.clientY - rect.top) / rect.height) * SIZE;
+        return [Math.max(0, Math.min(SIZE - 1, Math.round(x))), Math.max(0, Math.min(SIZE - 1, Math.round(y)))];
+      }
+      function strokeStyle() {
+        if (state.tool === "rainbow") {
+          state.hue = (state.hue + 5) % 360;
+          return "hsl(" + state.hue + ", 95%, 55%)";
+        }
+        return state.color;
+      }
+      function drawDot(x, y) {
+        colorCtx.save();
+        if (state.tool === "eraser") {
+          colorCtx.globalCompositeOperation = "destination-out";
+          colorCtx.fillStyle = "rgba(0,0,0,1)";
+        } else {
+          colorCtx.globalCompositeOperation = "source-over";
+          colorCtx.fillStyle = strokeStyle();
+        }
+        colorCtx.beginPath();
+        colorCtx.arc(x, y, state.size / 2, 0, 6.3);
+        colorCtx.fill();
+        colorCtx.restore();
+      }
+      function drawSegment(x, y) {
+        colorCtx.save();
+        colorCtx.lineCap = "round";
+        colorCtx.lineJoin = "round";
+        colorCtx.lineWidth = state.size;
+        if (state.tool === "eraser") {
+          colorCtx.globalCompositeOperation = "destination-out";
+          colorCtx.strokeStyle = "rgba(0,0,0,1)";
+        } else {
+          colorCtx.globalCompositeOperation = "source-over";
+          colorCtx.strokeStyle = strokeStyle();
+        }
+        colorCtx.beginPath();
+        colorCtx.moveTo(lastX, lastY);
+        colorCtx.lineTo(x, y);
+        colorCtx.stroke();
+        colorCtx.restore();
+        lastX = x; lastY = y;
+      }
+      wrap.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        var pos = canvasPos(e);
+        if (state.tool === "fill") { floodFill(pos[0], pos[1]); return; }
+        drawing = true;
+        lastX = pos[0]; lastY = pos[1];
+        try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+        drawDot(pos[0], pos[1]);
+      });
+      wrap.addEventListener("pointermove", function (e) {
+        if (!drawing) return;
+        e.preventDefault();
+        var pos = canvasPos(e);
+        drawSegment(pos[0], pos[1]);
+      });
+      function endStroke() {
+        if (!drawing) return;
+        drawing = false;
+        pushHistory();
+      }
+      wrap.addEventListener("pointerup", endStroke);
+      wrap.addEventListener("pointercancel", endStroke);
+      wrap.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      /* ================= Tools / palette / sizes ================= */
+      document.getElementById("toolRow").addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-tool]");
+        if (!btn) return;
+        state.tool = btn.getAttribute("data-tool");
+        var btns = this.querySelectorAll(".tool-btn");
+        btns.forEach(function (b) { b.classList.toggle("selected", b === btn); });
+      });
+      document.getElementById("sizeRow").addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-size]");
+        if (!btn) return;
+        state.size = parseInt(btn.getAttribute("data-size"), 10);
+        this.querySelectorAll(".size-btn").forEach(function (b) { b.classList.toggle("selected", b === btn); });
+      });
+
+      var PALETTE = [
+        "#ff5964", "#e84118", "#ff7f50", "#ffa502", "#fbc531", "#f9e04b",
+        "#fff200", "#a3cb38", "#2ed573", "#1e9e57", "#7bed9f", "#00b894",
+        "#00d2d3", "#0abde3", "#3aa7ff", "#0652dd", "#3742fa", "#a55eea",
+        "#8854d0", "#fd79a8", "#e84393", "#ff9ff3", "#f368e0", "#b9834f",
+        "#8d5524", "#f1c27d", "#ffd9b3", "#ffffff", "#dfe4ea", "#a4b0be",
+        "#57606f", "#2f3542", "#000000"
+      ];
+      var paletteEl = document.getElementById("palette");
+      var currentDot = document.getElementById("currentDot");
+      function setColor(hex, fromCustom) {
+        state.color = hex;
+        currentDot.style.background = hex;
+        paletteEl.querySelectorAll(".swatch").forEach(function (s) {
+          s.classList.toggle("selected", s.getAttribute("data-color") === hex);
+        });
+        if (!fromCustom) document.getElementById("customColor").value = hex;
+        if (state.tool === "rainbow" || state.tool === "eraser") {
+          state.tool = "brush";
+          document.querySelectorAll(".tool-btn").forEach(function (b) {
+            b.classList.toggle("selected", b.getAttribute("data-tool") === "brush");
+          });
+        }
+      }
+      PALETTE.forEach(function (hex) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "swatch";
+        b.style.background = hex;
+        b.setAttribute("data-color", hex);
+        b.setAttribute("aria-label", "Color " + hex);
+        b.addEventListener("click", function () { setColor(hex); });
+        paletteEl.appendChild(b);
+      });
+      document.getElementById("customColor").addEventListener("input", function (e) {
+        setColor(e.target.value, true);
+      });
+      setColor(state.color);
+
+      /* ================= Clear / download ================= */
+      var clearBtn = document.getElementById("clearBtn");
+      var clearLabel = document.getElementById("clearLabel");
+      var clearArmed = false, clearTimer = null;
+      clearBtn.addEventListener("click", function () {
+        if (!clearArmed) {
+          clearArmed = true;
+          clearBtn.classList.add("danger-armed");
+          clearLabel.textContent = "Tap again to clear!";
+          clearTimer = setTimeout(function () {
+            clearArmed = false;
+            clearBtn.classList.remove("danger-armed");
+            clearLabel.textContent = "Clear page";
+          }, 3000);
+          return;
+        }
+        clearTimeout(clearTimer);
+        clearArmed = false;
+        clearBtn.classList.remove("danger-armed");
+        clearLabel.textContent = "Clear page";
+        colorCtx.clearRect(0, 0, SIZE, SIZE);
+        pushHistory();
+      });
+
+      document.getElementById("downloadBtn").addEventListener("click", function () {
+        var out = document.createElement("canvas");
+        out.width = SIZE; out.height = SIZE;
+        var octx = out.getContext("2d");
+        if (state.pageId === "import" && state.mode === "photo") {
+          octx.drawImage(photoC, 0, 0);
+          octx.globalAlpha = 0.62;
+          octx.drawImage(colorC, 0, 0);
+          octx.globalAlpha = 1;
+        } else {
+          octx.fillStyle = "#ffffff";
+          octx.fillRect(0, 0, SIZE, SIZE);
+          octx.drawImage(colorC, 0, 0);
+          octx.globalCompositeOperation = "multiply";
+          octx.drawImage(lineC, 0, 0);
+          octx.globalCompositeOperation = "source-over";
+        }
+        var a = document.createElement("a");
+        a.download = "color-splash-" + state.pageId + ".png";
+        a.href = out.toDataURL("image/png");
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      /* ================= Import: photo -> coloring page ================= */
+      var fileInput = document.getElementById("fileInput");
+      document.getElementById("importBtn2").addEventListener("click", function () { fileInput.click(); });
+      fileInput.addEventListener("change", function () {
+        if (fileInput.files && fileInput.files[0]) handleImageFile(fileInput.files[0]);
+        fileInput.value = "";
+      });
+      ["dragenter", "dragover"].forEach(function (ev) {
+        window.addEventListener(ev, function (e) { e.preventDefault(); wrap.classList.add("dragging"); });
+      });
+      ["dragleave", "drop"].forEach(function (ev) {
+        window.addEventListener(ev, function (e) { e.preventDefault(); wrap.classList.remove("dragging"); });
+      });
+      window.addEventListener("drop", function (e) {
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f && f.type.indexOf("image/") === 0) handleImageFile(f);
+      });
+      document.addEventListener("paste", function (e) {
+        var items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].type.indexOf("image/") === 0) {
+            handleImageFile(items[i].getAsFile());
+            break;
+          }
+        }
+      });
+
+      function handleImageFile(file) {
+        if (!file) return;
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(url);
+          importPhoto(img);
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); };
+        img.src = url;
+      }
+      function importPhoto(img) {
+        // Fit the photo into the square, on white.
+        importSrc = document.createElement("canvas");
+        importSrc.width = SIZE; importSrc.height = SIZE;
+        var sctx = importSrc.getContext("2d");
+        sctx.fillStyle = "#ffffff"; sctx.fillRect(0, 0, SIZE, SIZE);
+        var scale = Math.min(SIZE / img.naturalWidth, SIZE / img.naturalHeight);
+        var w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+        sctx.drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
+
+        stashCurrentColor();
+        state.imported = { photo: importSrc.toDataURL("image/jpeg", 0.85), line: null };
+        state.pageId = "import";
+        state.mode = "line";
+        photoCtx.clearRect(0, 0, SIZE, SIZE);
+        photoCtx.drawImage(importSrc, 0, 0);
+        makeLineArt();
+        state.imported.line = lineC.toDataURL("image/png");
+        // Show the photo on the import tile.
+        var tile = tileEls["import"];
+        var art = tile.querySelector(".plus-art");
+        if (art) {
+          var im = document.createElement("img");
+          im.alt = "Your imported photo";
+          im.src = state.imported.photo;
+          art.replaceWith(im);
+        }
+        document.getElementById("modeBar").hidden = false;
+        applyMode();
+        markSelectedTile();
+        restoreColor(state.colors["import"] || null, resetHistory);
+        saveProgress();
+      }
+      function makeLineArt() {
+        if (!importSrc) return;
+        var tmp = document.createElement("canvas");
+        tmp.width = SIZE; tmp.height = SIZE;
+        var tctx = tmp.getContext("2d");
+        try { tctx.filter = "blur(1px)"; } catch (err) {}
+        tctx.drawImage(importSrc, 0, 0);
+        try { tctx.filter = "none"; } catch (err) {}
+        var src = tctx.getImageData(0, 0, SIZE, SIZE).data;
+        var gray = new Float32Array(SIZE * SIZE);
+        var i, p;
+        for (i = 0, p = 0; i < src.length; i += 4, p++) {
+          gray[p] = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+        }
+        var out = lineCtx.createImageData(SIZE, SIZE);
+        var od = out.data;
+        var t = state.threshold;
+        for (var y = 0; y < SIZE; y++) {
+          for (var x = 0; x < SIZE; x++) {
+            var idx = y * SIZE + x;
+            var o = idx * 4;
+            if (x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1) {
+              od[o] = od[o + 1] = od[o + 2] = 255; od[o + 3] = 255;
+              continue;
+            }
+            var gx = -gray[idx - SIZE - 1] - 2 * gray[idx - 1] - gray[idx + SIZE - 1]
+                     + gray[idx - SIZE + 1] + 2 * gray[idx + 1] + gray[idx + SIZE + 1];
+            var gy = -gray[idx - SIZE - 1] - 2 * gray[idx - SIZE] - gray[idx - SIZE + 1]
+                     + gray[idx + SIZE - 1] + 2 * gray[idx + SIZE] + gray[idx + SIZE + 1];
+            var mag = Math.abs(gx) + Math.abs(gy);
+            var v = mag > t * 4 ? 0 : 255;
+            od[o] = v; od[o + 1] = v; od[o + 2] = v; od[o + 3] = 255;
+          }
+        }
+        lineCtx.putImageData(out, 0, 0);
+        barrierCache = null;
+      }
+      var threshInput = document.getElementById("thresh");
+      var threshTimer = null;
+      threshInput.addEventListener("input", function () {
+        state.threshold = parseInt(threshInput.value, 10);
+        clearTimeout(threshTimer);
+        threshTimer = setTimeout(function () {
+          makeLineArt();
+          if (state.imported) state.imported.line = lineC.toDataURL("image/png");
+          saveProgress();
+        }, 160);
+      });
+
+      document.getElementById("modeLine").addEventListener("click", function () {
+        state.mode = "line"; applyMode(); saveProgress();
+      });
+      document.getElementById("modePhoto").addEventListener("click", function () {
+        state.mode = "photo"; applyMode(); saveProgress();
+      });
+
+      /* ================= Save / restore (localStorage) ================= */
+      var saveTimer = null;
+      function saveProgress() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () {
+          try {
+            stashCurrentColor();
+            var data = {
+              v: 1,
+              pageId: state.pageId,
+              mode: state.mode,
+              threshold: state.threshold,
+              colors: state.colors,
+              imported: state.imported
+            };
+            localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+          } catch (err) {
+            // Storage full or unavailable: keep coloring anyway, just don't persist.
+            try {
+              var slim = { v: 1, pageId: state.pageId === "import" ? "cat" : state.pageId, mode: "line", colors: {}, imported: null };
+              slim.colors[state.pageId] = state.colors[state.pageId] || null;
+              localStorage.setItem(SAVE_KEY, JSON.stringify(slim));
+            } catch (err2) {}
+          }
+        }, 250);
+      }
+      function restoreProgress() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return false;
+          var data = JSON.parse(raw);
+          if (!data || data.v !== 1) return false;
+          state.colors = data.colors || {};
+          state.mode = data.mode === "photo" ? "photo" : "line";
+          state.threshold = data.threshold || 90;
+          threshInput.value = state.threshold;
+          if (data.imported && data.imported.photo && data.imported.line) {
+            state.imported = data.imported;
+            var tile = tileEls["import"];
+            var art = tile.querySelector(".plus-art");
+            if (art) {
+              var im = document.createElement("img");
+              im.alt = "Your imported photo";
+              im.src = state.imported.photo;
+              art.replaceWith(im);
+            }
+          }
+          var pid = data.pageId;
+          if (pid === "import" && state.imported) {
+            state.pageId = "import";
+            loadImported();
+          } else if (pageById(pid)) {
+            state.pageId = pid;
+            loadBuiltin(pageById(pid));
+          } else {
+            return false;
+          }
+          restoreColor(state.colors[state.pageId] || null, resetHistory);
+          markSelectedTile();
+          applyMode();
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      /* ================= Boot ================= */
+      buildPageBar();
+      if (!restoreProgress()) {
+        state.pageId = "cat";
+        loadBuiltin(pageById("cat"));
+        resetHistory();
+        markSelectedTile();
+      }
+      window.addEventListener("beforeunload", function () {
+        try {
+          stashCurrentColor();
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            v: 1, pageId: state.pageId, mode: state.mode,
+            threshold: state.threshold, colors: state.colors, imported: state.imported
+          }));
+        } catch (err) {}
+      });
+    </script>
+  </body>
+</html>
